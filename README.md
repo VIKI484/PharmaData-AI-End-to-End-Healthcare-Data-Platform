@@ -1,4 +1,4 @@
-I,m buildning a cloudbased dataplatform where people can ask questions about pharmasuticals.
+I am buildning a cloudbased dataplatform where people can ask questions about pharmasuticals.
 
 Example questions that users can ask:
 
