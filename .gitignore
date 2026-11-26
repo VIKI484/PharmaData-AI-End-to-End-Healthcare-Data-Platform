@@ -1,0 +1,11 @@
+.venv/
+__pychache__/
+*.pyc
+.env
+.aws/
+
+data/
+logs/
+
+.pytest_cache/
+.DS_Store/
