@@ -6,7 +6,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 
-def upload_to_s3(file_path, bucket_name):
+def upload_to_s3(file_path, bucket_name, s3_prefix="raw/clinical_trials"):
 
     """Upload a local file to AWS S3."""
 
@@ -17,7 +17,7 @@ def upload_to_s3(file_path, bucket_name):
 
     s3_client = boto3.client("s3")
 
-    s3_key = f"raw/clinical_trials/{file_path.name}"
+    s3_key = f"{s3_prefix.rstrip('/')}/{file_path.name}"
 
     try:
 

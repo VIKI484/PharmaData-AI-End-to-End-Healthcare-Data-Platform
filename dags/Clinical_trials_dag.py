@@ -2,6 +2,7 @@
 import os
 import sys
 from datetime import datetime, timezone, timedelta
+from pathlib import Path
 
 from airflow import DAG
 from airflow.providers.standard.operators.python import PythonOperator
@@ -25,6 +26,32 @@ def upload_ingested_file(**context):
         raise ValueError("S3_BUCKET is not set; add it to the project .env file")
 
     return upload_to_s3(file_path, bucket_name)
+
+
+def upload_processed_file(**context):
+    """Upload the normalized JSONL file created after ingestion."""
+    raw_file_path = context["ti"].xcom_pull(task_ids="fetch_clinical_trials")
+
+    if not raw_file_path:
+        raise ValueError("Ingestion did not return a data file to upload")
+
+    bucket_name = os.getenv("S3_BUCKET")
+    if not bucket_name:
+        raise ValueError("S3_BUCKET is not set; add it to the project .env file")
+
+    raw_path = Path(raw_file_path)
+    timestamp = raw_path.stem.replace("clinical_trials_", "")
+    processed_path = (
+        raw_path.parent.parent
+        / "processed"
+        / f"clinical_trials_processed_{timestamp}.jsonl"
+    )
+
+    return upload_to_s3(
+        processed_path,
+        bucket_name,
+        s3_prefix="processed/clinical_trials",
+    )
 
 
 default_args = {
@@ -62,4 +89,9 @@ with DAG(
         python_callable=upload_ingested_file,
     )
 
-    ingest_data >> upload_data
+    upload_processed = PythonOperator(
+        task_id="upload_processed_to_s3",
+        python_callable=upload_processed_file,
+    )
+
+    ingest_data >> [upload_data, upload_processed]

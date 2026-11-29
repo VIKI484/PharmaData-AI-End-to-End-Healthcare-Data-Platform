@@ -135,6 +135,113 @@ def save_raw_data(studies, output_dir="data/raw"):
     return file_path
 
 
+def normalize_study(study):
+    """Normalize one ClinicalTrials.gov study for search and downstream use."""
+
+    protocol = study.get("protocolSection") or {}
+    identification = protocol.get("identificationModule") or {}
+    status = protocol.get("statusModule") or {}
+    design = protocol.get("designModule") or {}
+    conditions = protocol.get("conditionsModule") or {}
+    description = protocol.get("descriptionModule") or {}
+    arms = protocol.get("armsInterventionsModule") or {}
+    outcomes = protocol.get("outcomesModule") or {}
+    eligibility = protocol.get("eligibilityModule") or {}
+    contacts_locations = protocol.get("contactsLocationsModule") or {}
+    results = study.get("resultsSection") or {}
+
+    nct_id = identification.get("nctId")
+    interventions = arms.get("interventions") or []
+
+    return {
+        "nct_id": nct_id,
+        "brief_title": identification.get("briefTitle"),
+        "official_title": identification.get("officialTitle"),
+        "status": status.get("overallStatus"),
+        "start_date": status.get("startDateStruct"),
+        "completion_date": status.get("completionDateStruct"),
+        "study_type": design.get("studyType"),
+        "phases": design.get("phases") or [],
+        "conditions": conditions.get("conditions") or [],
+        "summary": description.get("briefSummary"),
+        "detailed_description": description.get("detailedDescription"),
+        "interventions": [
+            {
+                "name": intervention.get("name"),
+                "type": intervention.get("type"),
+                "description": intervention.get("description"),
+            }
+            if isinstance(intervention, dict)
+            else {"name": str(intervention), "type": None, "description": None}
+            for intervention in interventions
+        ],
+        "primary_outcomes": outcomes.get("primaryOutcomes") or [],
+        "secondary_outcomes": outcomes.get("secondaryOutcomes") or [],
+        "minimum_age": eligibility.get("minimumAge"),
+        "maximum_age": eligibility.get("maximumAge"),
+        "sex": eligibility.get("sex"),
+        "healthy_volunteers": eligibility.get("healthyVolunteers"),
+        "locations": contacts_locations.get("locations") or [],
+        "has_results": bool(study.get("hasResults", False)),
+        "results": results,
+        "adverse_events": (
+            results.get("adverseEventsModule")
+            if isinstance(results, dict)
+            else None
+        ),
+        "source_url": (
+            f"https://clinicaltrials.gov/study/{nct_id}"
+            if nct_id
+            else None
+        ),
+    }
+
+
+def normalize_studies(studies):
+    """Normalize studies and remove duplicate NCT identifiers."""
+
+    normalized_by_id = {}
+
+    for study in studies:
+        normalized = normalize_study(study)
+        nct_id = normalized["nct_id"]
+
+        if nct_id:
+            normalized_by_id[nct_id] = normalized
+
+    return list(normalized_by_id.values())
+
+
+def save_processed_data(studies, raw_file_path=None,
+                        output_dir="data/processed"):
+    """Save normalized studies as JSONL for search and downstream databases."""
+
+    directory = Path(output_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+
+    if raw_file_path:
+        timestamp = Path(raw_file_path).stem.replace(
+            "clinical_trials_", ""
+        )
+        file_name = f"clinical_trials_processed_{timestamp}.jsonl"
+    else:
+        timestamp = datetime.now(timezone.utc).strftime(
+            "%Y%m%d_%H%M%S"
+        )
+        file_name = f"clinical_trials_processed_{timestamp}.jsonl"
+
+    file_path = directory / file_name
+
+    with file_path.open("w", encoding="utf-8") as file:
+        for study in studies:
+            file.write(
+                json.dumps(study, ensure_ascii=False) + "\n"
+            )
+
+    logger.info("Processed data saved to %s", file_path)
+    return file_path
+
+
 def run_ingestion():
 
     """Execute the complete ingestion process."""
@@ -151,7 +258,17 @@ def run_ingestion():
 
     file_path = save_raw_data(studies)
 
-    logger.info("Ingestion pipeline completed")
+    normalized_studies = normalize_studies(studies)
+    processed_path = save_processed_data(
+        normalized_studies,
+        raw_file_path=file_path,
+    )
+
+    logger.info(
+        "Ingestion pipeline completed: %s raw and %s processed",
+        file_path,
+        processed_path,
+    )
 
     return str(file_path)
 
