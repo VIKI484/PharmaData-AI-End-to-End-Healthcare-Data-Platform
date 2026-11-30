@@ -2,6 +2,11 @@ from pathlib import Path
 
 import streamlit as st
 
+from Ingestion.clinical_trials import (
+    fetch_clinical_trials,
+    normalize_studies,
+    save_processed_data,
+)
 from Ingestion.search import search_drug_interventions
 
 
@@ -12,15 +17,12 @@ st.set_page_config(
 
 data_dir = Path(__file__).resolve().parent / "data" / "processed"
 data_files = sorted(data_dir.glob("clinical_trials_processed_*.jsonl"))
+live_data_file = data_dir / "clinical_trials_processed_live.jsonl"
 
 st.title("Clinical Trial Explorer")
 st.write("Search for drugs being investigated in clinical studies.")
 
-if not data_files:
-    st.error(f"No processed study data found in {data_dir}.")
-    st.stop()
-
-data_file = data_files[-1]
+data_file = data_files[-1] if data_files else None
 
 phase_options = {
     "All phases": None,
@@ -42,6 +44,24 @@ if submitted:
     if not condition.strip():
         st.warning("Enter a disease or condition to search.")
     else:
+        if data_file is None:
+            with st.spinner("Fetching current studies from ClinicalTrials.gov..."):
+                try:
+                    studies = fetch_clinical_trials(
+                        condition=condition.strip(),
+                        page_size=100,
+                        max_pages=5,
+                    )
+                    normalized_studies = normalize_studies(studies)
+                    data_file = save_processed_data(
+                        normalized_studies,
+                        output_dir=data_dir,
+                        raw_file_path=live_data_file,
+                    )
+                except Exception as error:
+                    st.error(f"Could not fetch study data: {error}")
+                    st.stop()
+
         results = search_drug_interventions(
             data_file,
             condition=condition,
