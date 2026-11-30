@@ -2,3 +2,4 @@ requests # gets the data from the API
 boto3[crt] # communicates with AWS S3 and supports AWS console login credentials
 pytest # tests the code
 python-dotenv # loads environment variables from a .env file
+duckdb
